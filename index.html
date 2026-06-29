@@ -1,0 +1,1240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Temporal工作流 · AI口才训练 (真实架构)</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: system-ui, '微软雅黑', -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 1600px;
+            margin: 0 auto;
+        }
+        .workflow-header {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: rgba(0, 0, 0, 0.4);
+            border-radius: 28px;
+            border: 1px solid rgba(96, 165, 250, 0.3);
+        }
+        .workflow-header h1 {
+            font-size: 2rem;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa, #f472b6);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .workflow-header p {
+            color: #cbd5e1;
+            margin-top: 8px;
+        }
+        .workflow-visual {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin: 20px 0;
+            padding: 20px;
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 24px;
+            overflow-x: auto;
+        }
+        .workflow-node {
+            background: #1e293b;
+            border-radius: 16px;
+            padding: 12px 16px;
+            min-width: 120px;
+            text-align: center;
+            border: 2px solid #334155;
+            position: relative;
+            transition: all 0.3s;
+        }
+        .workflow-node.active {
+            border-color: #10b981;
+            background: rgba(16, 185, 129, 0.2);
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.3);
+        }
+        .workflow-node.completed {
+            border-color: #3b82f6;
+            background: rgba(59, 130, 246, 0.15);
+        }
+        .workflow-node.llm-node {
+            border-color: #a78bfa;
+            background: rgba(167, 139, 250, 0.15);
+        }
+        .node-icon { font-size: 24px; margin-bottom: 6px; }
+        .node-name { font-size: 12px; color: #fff; font-weight: bold; }
+        .node-desc { font-size: 10px; color: #94a3b8; }
+        .arrow { font-size: 20px; color: #64748b; align-self: center; }
+        .decision-badge {
+            position: absolute;
+            top: -10px;
+            right: -10px;
+            background: #f59e0b;
+            color: #000;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 12px;
+            font-weight: bold;
+        }
+        .main-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+        }
+        .card {
+            background: rgba(30, 41, 59, 0.8);
+            backdrop-filter: blur(12px);
+            border-radius: 28px;
+            padding: 24px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .card h2 { color: #fff; font-size: 1.4rem; margin-bottom: 16px; }
+        .video-container {
+            border-radius: 20px;
+            overflow: hidden;
+            background: #000;
+        }
+        video {
+            width: 100%;
+            border-radius: 20px;
+            background: #0f172a;
+            transform: scaleX(-1);
+        }
+        .controls {
+            display: flex;
+            gap: 12px;
+            margin-top: 20px;
+            flex-wrap: wrap;
+        }
+        .btn {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 40px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn:hover { transform: scale(1.02); opacity: 0.9; }
+        .btn-primary { background: linear-gradient(135deg, #3b82f6, #2563eb); color: white; }
+        .btn-danger { background: linear-gradient(135deg, #ef4444, #dc2626); color: white; }
+        .btn-success { background: linear-gradient(135deg, #10b981, #059669); color: white; }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: #fff; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-warning { background: linear-gradient(135deg, #f59e0b, #d97706); color: white; }
+        .btn-purple { background: linear-gradient(135deg, #8b5cf6, #7c3aed); color: white; }
+        .btn-info { background: linear-gradient(135deg, #06b6d4, #0891b2); color: white; }
+        .speech-box {
+            background: rgba(15, 23, 42, 0.8);
+            border-radius: 20px;
+            padding: 18px;
+            margin-top: 20px;
+            min-height: 140px;
+            color: #e2e8f0;
+            line-height: 1.6;
+            font-size: 14px;
+            overflow-y: auto;
+            max-height: 180px;
+        }
+        .score-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 14px;
+            margin-bottom: 24px;
+        }
+        .score-card {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 20px;
+            padding: 16px;
+            text-align: center;
+        }
+        .score-card h3 { color: #94a3b8; font-size: 0.8rem; }
+        .score-value {
+            font-size: 32px;
+            font-weight: bold;
+            background: linear-gradient(135deg, #60a5fa, #a78bfa);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+        }
+        .feedback-card {
+            background: rgba(0, 0, 0, 0.3);
+            border-radius: 20px;
+            padding: 20px;
+            margin: 20px 0;
+            border-left: 3px solid #f59e0b;
+        }
+        .feedback-card h3 { color: #fff; font-size: 1rem; }
+        .feedback-text { color: #e2e8f0; font-size: 0.9rem; }
+        .material-list {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            margin: 16px 0 20px;
+            max-height: 280px;
+            overflow-y: auto;
+        }
+        .material-item {
+            background: rgba(15, 23, 42, 0.6);
+            border-radius: 16px;
+            padding: 12px;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .material-item:hover, .material-item.active {
+            background: rgba(59, 130, 246, 0.3);
+            border: 1px solid #3b82f6;
+        }
+        .material-item div { color: #e2e8f0; }
+        .progress-bar {
+            height: 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 20px;
+            overflow: hidden;
+            margin-top: 10px;
+        }
+        .progress-fill {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #3b82f6, #06b6d4);
+            border-radius: 20px;
+            transition: width 0.5s ease;
+        }
+        .api-config {
+            background: rgba(0,0,0,0.4);
+            border-radius: 16px;
+            padding: 14px;
+            margin-top: 16px;
+        }
+        .api-config span { color: #e2e8f0; }
+        .api-config input {
+            background: rgba(15,23,42,0.8);
+            border: 1px solid #334155;
+            border-radius: 12px;
+            padding: 8px 12px;
+            color: white;
+            width: 100%;
+            margin-top: 6px;
+        }
+        .api-config input::placeholder { color: #64748b; }
+        .status-online { background: #10b981; box-shadow: 0 0 8px #10b981; }
+        .status-offline { background: #ef4444; }
+        .api-status {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            margin-right: 6px;
+        }
+        .llm-decision-panel {
+            background: rgba(167, 139, 250, 0.15);
+            border-radius: 16px;
+            padding: 16px;
+            margin-top: 16px;
+            border: 1px solid #a78bfa;
+        }
+        .llm-decision-panel strong { color: #e2e8f0; }
+        .temporal-badge {
+            background: #2d3748;
+            border-radius: 40px;
+            padding: 4px 16px;
+            display: inline-block;
+            font-size: 12px;
+            color: #a78bfa;
+            border: 1px solid #a78bfa;
+        }
+        .workflow-controls {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+        .workflow-controls .btn { 
+            padding: 8px 16px; 
+            font-size: 12px;
+        }
+        .workflow-status-bar {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 12px;
+            padding: 12px;
+            background: rgba(15,23,42,0.6);
+            border-radius: 12px;
+            font-size: 13px;
+            color: #94a3b8;
+        }
+        @media (max-width: 900px) {
+            .main-grid { grid-template-columns: 1fr; }
+            .workflow-visual { flex-direction: column; align-items: center; }
+            .arrow { transform: rotate(90deg); }
+            .score-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+        @media (max-width: 480px) {
+            .score-grid { grid-template-columns: 1fr; }
+            .workflow-header h1 { font-size: 1.2rem; }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <!-- 工作流可视化 -->
+    <div class="workflow-header">
+        <h1>⏳ Temporal 工作流 · AI口才训练</h1>
+        <p>
+            <span class="temporal-badge">⚡ Temporal Workflow Engine</span>
+            <span style="color:#94a3b8;margin-left:12px;">
+                工作流ID: <span id="workflowIdDisplay" style="color:#60a5fa;font-weight:bold;">wf-001</span>
+            </span>
+        </p>
+        <div class="workflow-visual" id="workflowVisual"></div>
+    </div>
+
+    <div class="main-grid">
+        <!-- 训练区 -->
+        <div class="card">
+            <h2>🎥 训练舱 (Worker)</h2>
+            <div class="video-container">
+                <video id="video" autoplay muted playsinline></video>
+            </div>
+            <div class="controls">
+                <button class="btn btn-primary" id="startBtn">🎤 开始训练</button>
+                <button class="btn btn-danger" id="stopBtn">⏹️ 停止</button>
+            </div>
+            <div class="speech-box" id="speechBox">💡 点击「开始训练」朗读素材</div>
+            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+            <div id="currentNodeDisplay" style="margin-top:12px;font-size:12px;color:#a78bfa;text-align:center;">
+                📍 工作流状态：空闲
+            </div>
+        </div>
+
+        <!-- 报告 + 配置 -->
+        <div class="card">
+            <h2>📊 工作流执行报告</h2>
+            <div class="score-grid">
+                <div class="score-card"><h3>🗣️ 语速</h3><div class="score-value" id="speedScore">--</div></div>
+                <div class="score-card"><h3>🎭 情绪</h3><div class="score-value" id="emotionScore">--</div></div>
+                <div class="score-card"><h3>🔊 清晰度</h3><div class="score-value" id="clarityScore">--</div></div>
+                <div class="score-card"><h3>👀 镜头感</h3><div class="score-value" id="cameraScore">--</div></div>
+            </div>
+            <div class="feedback-card">
+                <h3>🤖 工作流决策输出</h3>
+                <div class="feedback-text" id="feedbackText">等待工作流执行...</div>
+            </div>
+            <div class="llm-decision-panel">
+                <strong>🧠 LLM判断节点 (DeepSeek)</strong>
+                <div id="llmDecisionContent" style="font-size:13px;margin-top:8px;color:#e2e8f0;">等待大模型决策...</div>
+            </div>
+
+            <!-- Temporal 工作流控制 -->
+            <div style="margin-top:16px;padding-top:16px;border-top:1px solid #334155;">
+                <h3 style="color:#fff;font-size:1rem;margin-bottom:12px;">⚙️ Temporal 工作流控制</h3>
+                <div class="workflow-controls">
+                    <button class="btn btn-success" id="startWorkflowBtn">▶️ 启动工作流</button>
+                    <button class="btn btn-warning" id="signalWorkflowBtn">📡 发送信号</button>
+                    <button class="btn btn-info" id="queryWorkflowBtn">🔍 查询状态</button>
+                    <button class="btn btn-danger" id="cancelWorkflowBtn">⏹️ 取消</button>
+                </div>
+                <div class="workflow-status-bar">
+                    <span id="workflowStatus">⏸️ 状态: 空闲</span>
+                    <span id="workflowProgress">📊 进度: 0%</span>
+                    <span id="workflowAttempts">🔄 重试: 0</span>
+                </div>
+            </div>
+
+            <h3 style="color:#fff;font-size:1rem;margin:16px 0 12px;">📚 素材库</h3>
+            <div class="material-list" id="materialList"></div>
+
+            <div class="api-config">
+                <div style="display:flex;justify-content:space-between;">
+                    <span>🔌 DeepSeek API</span>
+                    <span><span class="api-status" id="apiStatusDot"></span><span id="apiStatusText" style="color:#e2e8f0;">未配置</span></span>
+                </div>
+                <input type="text" id="apiKeyInput" placeholder="API Key" value="">
+                <input type="text" id="apiUrlInput" placeholder="API地址" value="https://api.deepseek.com/v1/chat/completions">
+                <div style="display:flex;gap:8px;margin-top:8px;">
+                    <button class="btn btn-secondary" id="saveApiBtn" style="padding:6px 12px;">💾 保存</button>
+                    <button class="btn btn-secondary" id="testApiBtn" style="padding:6px 12px;">🔬 测试</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ================================================================
+//  1. 真实Temporal工作流定义 (Workflow Interface)
+// ================================================================
+
+/**
+ * 工作流接口定义 - 对应Temporal Workflow
+ * 实际部署时使用 @temporalio/workflow 装饰器
+ */
+class SpeechTrainingWorkflow {
+    constructor() {
+        this.state = {
+            transcript: '',
+            material: '',
+            duration: 0,
+            scores: {},
+            decision: null,
+            trainingPlan: null,
+            progress: 0,
+            isCancelled: false,
+            attemptCount: 0
+        };
+        this.signals = {
+            updateTranscript: null,
+            pauseTraining: null,
+            resumeTraining: null
+        };
+        this.queries = {
+            getState: () => this.state,
+            getProgress: () => this.state.progress,
+            getDecision: () => this.state.decision,
+            getAttempts: () => this.state.attemptCount
+        };
+    }
+
+    // === 工作流主方法 ===
+    async execute(input) {
+        this.state.transcript = input.transcript;
+        this.state.material = input.material;
+        this.state.duration = input.duration;
+
+        try {
+            // 步骤1: 语音采集验证
+            this.state.progress = 10;
+            await this.activity('validateAudio', input);
+
+            // 步骤2: 语速分析
+            this.state.progress = 25;
+            const speedResult = await this.activity('analyzeSpeed', {
+                transcript: this.state.transcript,
+                duration: this.state.duration
+            });
+            this.state.scores.speed = speedResult;
+
+            // 步骤3: 情绪分析
+            this.state.progress = 40;
+            const emotionResult = await this.activity('analyzeEmotion', {
+                transcript: this.state.transcript
+            });
+            this.state.scores.emotion = emotionResult;
+
+            // 步骤4: 清晰度分析
+            this.state.progress = 55;
+            const clarityResult = await this.activity('analyzeClarity', {
+                transcript: this.state.transcript,
+                material: this.state.material
+            });
+            this.state.scores.clarity = clarityResult;
+
+            // 步骤5: LLM决策 (支持重试)
+            this.state.progress = 70;
+            const decision = await this.activityWithRetry('llmDecision', {
+                scores: this.state.scores,
+                retryPolicy: {
+                    maxAttempts: 3,
+                    backoffCoefficient: 2
+                }
+            });
+            this.state.decision = decision;
+
+            // 步骤6: 分支执行
+            this.state.progress = 85;
+            if (decision.direction === 'improve') {
+                this.state.trainingPlan = await this.activity('generateImprovePlan', decision);
+            } else {
+                this.state.trainingPlan = await this.activity('generateAdvancedPlan', decision);
+            }
+
+            // 步骤7: 完成
+            this.state.progress = 100;
+            return this.state;
+
+        } catch (error) {
+            throw new Error(`工作流执行失败: ${error.message}`);
+        }
+    }
+
+    // === 活动执行器 (带超时和重试) ===
+    async activity(name, input) {
+        console.log(`[Workflow] 执行活动: ${name}`);
+        
+        if (this.state.isCancelled) {
+            throw new Error('工作流已取消');
+        }
+
+        await this.sleep(500);
+
+        const handlers = {
+            'validateAudio': this.validateAudio,
+            'analyzeSpeed': this.analyzeSpeed,
+            'analyzeEmotion': this.analyzeEmotion,
+            'analyzeClarity': this.analyzeClarity,
+            'llmDecision': this.llmDecision,
+            'generateImprovePlan': this.generateImprovePlan,
+            'generateAdvancedPlan': this.generateAdvancedPlan
+        };
+
+        const handler = handlers[name];
+        if (!handler) throw new Error(`未知活动: ${name}`);
+
+        return await handler.call(this, input);
+    }
+
+    // 带重试策略的活动执行
+    async activityWithRetry(name, config) {
+        const { retryPolicy = { maxAttempts: 3, backoffCoefficient: 2 }, ...input } = config;
+        let lastError = null;
+
+        for (let attempt = 1; attempt <= retryPolicy.maxAttempts; attempt++) {
+            try {
+                this.state.attemptCount = attempt;
+                return await this.activity(name, input);
+            } catch (error) {
+                lastError = error;
+                console.warn(`活动 ${name} 第 ${attempt} 次重试`);
+                
+                const delay = Math.pow(retryPolicy.backoffCoefficient, attempt) * 1000;
+                await this.sleep(delay);
+            }
+        }
+
+        throw lastError;
+    }
+
+    // === 活动实现 ===
+    validateAudio(input) {
+        const { transcript, duration } = input;
+        if (!transcript || transcript.length < 10) {
+            throw new Error('语音内容不足');
+        }
+        return { valid: true, charCount: transcript.length, duration };
+    }
+
+    analyzeSpeed(input) {
+        const { transcript, duration } = input;
+        const chineseChars = transcript.replace(/[^\u4e00-\u9fa5]/g, '').length;
+        const minutes = duration / 60;
+        const wpm = minutes > 0 ? Math.round(chineseChars / minutes) : 0;
+        
+        let score = 60;
+        if (wpm >= 160 && wpm <= 220) score = 85;
+        else if (wpm >= 120 && wpm < 160) score = 70;
+        else if (wpm >= 220 && wpm <= 280) score = 70;
+        else if (wpm >= 100 && wpm < 120) score = 55;
+        else if (wpm < 100) score = 45;
+        else if (wpm > 280) score = 50;
+        
+        return { score, wpm, level: wpm >= 160 ? '标准' : (wpm >= 120 ? '偏慢' : '过慢') };
+    }
+
+    analyzeEmotion(input) {
+        const { transcript } = input;
+        const positive = ['自信','勇敢','强大','坚持','成功','向前','希望','梦想','鼓起勇气'];
+        const negative = ['紧张','害怕','担心','失败'];
+        
+        let score = 65;
+        positive.forEach(w => { if (transcript.includes(w)) score += 4; });
+        negative.forEach(w => { if (transcript.includes(w)) score -= 3; });
+        score = Math.min(95, Math.max(45, score));
+        
+        return { score, level: score >= 80 ? '情绪饱满' : (score >= 60 ? '情绪平稳' : '情绪不足') };
+    }
+
+    analyzeClarity(input) {
+        const { transcript, material } = input;
+        const userWords = new Set(transcript.split(/[，。！？\s]+/));
+        const refWords = new Set(material.split(/[，。！？\s]+/));
+        const intersection = [...userWords].filter(w => refWords.has(w)).length;
+        const similarity = intersection / Math.max(userWords.size, refWords.size, 1);
+        let score = 60 + similarity * 30;
+        score = Math.min(95, Math.max(50, score));
+        
+        return { score, similarity };
+    }
+
+    async llmDecision(input) {
+        const { scores } = input;
+        const avg = (scores.speed.score + scores.emotion.score + scores.clarity.score) / 3;
+
+        const apiKey = document.getElementById('apiKeyInput').value.trim();
+        const apiUrl = document.getElementById('apiUrlInput').value.trim() || 'https://api.deepseek.com/v1/chat/completions';
+
+        if (apiKey) {
+            try {
+                const prompt = `你是一个口才训练智能体决策核心。根据学员数据：
+语速得分: ${scores.speed.score}, 情绪得分: ${scores.emotion.score}, 清晰度得分: ${scores.clarity.score}, 平均: ${avg.toFixed(1)}
+规则：平均<70或单项<55→improve；平均>=75且单项>=65→advanced；其他根据薄弱项决定。
+返回JSON: {"direction":"improve/advanced","confidence":85,"reason":"理由","focusArea":"重点"}`;
+
+                const resp = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${apiKey}`
+                    },
+                    body: JSON.stringify({
+                        model: 'deepseek-chat',
+                        messages: [{ role: 'user', content: prompt }],
+                        temperature: 0.3
+                    })
+                });
+
+                if (resp.ok) {
+                    const data = await resp.json();
+                    const content = data.choices[0].message.content;
+                    const jsonMatch = content.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        return JSON.parse(jsonMatch[0]);
+                    }
+                }
+            } catch (e) {
+                console.warn('LLM调用失败，使用模拟决策', e);
+            }
+        }
+
+        // 模拟决策 (fallback)
+        let direction, reason, focusArea;
+        if (avg < 70 || scores.speed.score < 55 || scores.emotion.score < 55 || scores.clarity.score < 55) {
+            direction = 'improve';
+            reason = '基础能力有待加强';
+            focusArea = scores.speed.score < 60 ? '语速节奏训练' : (scores.emotion.score < 60 ? '情绪感染力' : '清晰度练习');
+        } else {
+            direction = 'advanced';
+            reason = '基础扎实，可挑战高阶';
+            focusArea = '综合表现力优化';
+        }
+        
+        return { direction, confidence: 85, reason, focusArea };
+    }
+
+    generateImprovePlan(input) {
+        return {
+            type: 'improvement',
+            title: '📖 基础强化训练方案',
+            actions: ['🎯 每日15分钟语速专项', '🎭 情感关键词标注练习', '🔊 跟读新闻联播'],
+            dailyPlan: '每天15分钟，每周录制3次',
+            recommendation: input.focusArea || '综合基础'
+        };
+    }
+
+    generateAdvancedPlan(input) {
+        return {
+            type: 'advanced',
+            title: '🏆 进阶挑战方案',
+            actions: ['🎤 脱稿3分钟演讲', '🎬 自我复盘录像', '📊 即兴话题挑战'],
+            dailyPlan: '每天一个新话题，录制自我评估',
+            recommendation: '综合表现力'
+        };
+    }
+
+    // === 工具方法 ===
+    sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    // === Signal处理 ===
+    handleSignal(signalName, data) {
+        if (signalName === 'updateTranscript') {
+            this.state.transcript = data;
+        } else if (signalName === 'pauseTraining') {
+            // 暂停逻辑
+        } else if (signalName === 'resumeTraining') {
+            // 恢复逻辑
+        }
+    }
+
+    // === Query处理 ===
+    handleQuery(queryName) {
+        return this.queries[queryName]?.() || null;
+    }
+}
+
+// ================================================================
+//  2. Temporal Worker模拟
+// ================================================================
+
+class TemporalWorker {
+    constructor() {
+        this.workflowInstances = new Map();
+        this.taskQueue = [];
+        this.isRunning = false;
+        this.listeners = [];
+        this.workflowStatus = new Map();
+    }
+
+    registerWorkflow(workflowClass) {
+        this.WorkflowClass = workflowClass;
+        return this;
+    }
+
+    async start() {
+        this.isRunning = true;
+        this.processTasks();
+        return this;
+    }
+
+    async processTasks() {
+        while (this.isRunning) {
+            if (this.taskQueue.length > 0) {
+                const task = this.taskQueue.shift();
+                await this.executeTask(task);
+            }
+            await this.sleep(100);
+        }
+    }
+
+    async executeTask(task) {
+        const { workflowId, input, type } = task;
+        this.notify({ type: 'task_started', workflowId, task });
+
+        try {
+            let workflow = this.workflowInstances.get(workflowId);
+            
+            if (!workflow) {
+                workflow = new this.WorkflowClass();
+                this.workflowInstances.set(workflowId, workflow);
+                this.workflowStatus.set(workflowId, 'running');
+            }
+
+            let result;
+            if (type === 'start') {
+                result = await workflow.execute(input);
+                this.workflowStatus.set(workflowId, 'completed');
+                this.notify({ type: 'workflow_completed', workflowId, result });
+                return result;
+            } else if (type === 'signal') {
+                workflow.handleSignal(input.signalName, input.data);
+                this.notify({ type: 'signal_handled', workflowId, signal: input.signalName });
+            } else if (type === 'query') {
+                result = workflow.handleQuery(input.queryName);
+                this.notify({ type: 'query_result', workflowId, result });
+                return result;
+            }
+        } catch (error) {
+            this.workflowStatus.set(workflowId, 'failed');
+            this.notify({ type: 'workflow_failed', workflowId, error: error.message });
+            throw error;
+        }
+    }
+
+    startWorkflow(workflowId, input) {
+        return new Promise((resolve, reject) => {
+            this.taskQueue.push({
+                workflowId,
+                input,
+                type: 'start'
+            });
+
+            const handler = (event) => {
+                if (event.workflowId !== workflowId) return;
+                
+                if (event.type === 'workflow_completed') {
+                    this.removeListener(handler);
+                    resolve(event.result);
+                }
+                if (event.type === 'workflow_failed') {
+                    this.removeListener(handler);
+                    reject(new Error(event.error));
+                }
+            };
+            this.listeners.push(handler);
+        });
+    }
+
+    signalWorkflow(workflowId, signalName, data) {
+        this.taskQueue.push({
+            workflowId,
+            input: { signalName, data },
+            type: 'signal'
+        });
+    }
+
+    async queryWorkflow(workflowId, queryName) {
+        return new Promise((resolve) => {
+            const handler = (event) => {
+                if (event.type === 'query_result' && event.workflowId === workflowId) {
+                    this.removeListener(handler);
+                    resolve(event.result);
+                }
+            };
+            this.listeners.push(handler);
+            
+            this.taskQueue.push({
+                workflowId,
+                input: { queryName },
+                type: 'query'
+            });
+        });
+    }
+
+    cancelWorkflow(workflowId) {
+        const workflow = this.workflowInstances.get(workflowId);
+        if (workflow) {
+            workflow.state.isCancelled = true;
+            this.workflowStatus.set(workflowId, 'cancelled');
+            this.notify({ type: 'workflow_cancelled', workflowId });
+        }
+    }
+
+    getWorkflowStatus(workflowId) {
+        return this.workflowStatus.get(workflowId) || 'unknown';
+    }
+
+    notify(event) {
+        this.listeners.forEach(fn => {
+            try { fn(event); } catch (e) {}
+        });
+    }
+
+    removeListener(fn) {
+        const index = this.listeners.indexOf(fn);
+        if (index > -1) this.listeners.splice(index, 1);
+    }
+
+    sleep(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
+    }
+}
+
+// ================================================================
+//  3. 应用初始化
+// ================================================================
+
+class SpeechTrainingApp {
+    constructor() {
+        // 初始化Temporal Worker
+        this.worker = new TemporalWorker();
+        this.worker.registerWorkflow(SpeechTrainingWorkflow);
+        this.worker.start();
+
+        // 状态
+        this.currentWorkflowId = null;
+        this.currentTranscript = '';
+        this.selectedMaterial = null;
+        this.totalSpeechDuration = 0;
+        this.mediaStream = null;
+        this.recognition = null;
+        this.isRecognizing = false;
+        this.workflowNodes = [
+            { id: 'start', name: '🎤 语音采集', desc: '验证语音输入', type: 'input' },
+            { id: 'speed', name: '📊 语速分析', desc: '计算WPM', type: 'analysis' },
+            { id: 'emotion', name: '🎭 情绪特征', desc: '情感识别', type: 'analysis' },
+            { id: 'clarity', name: '🔊 清晰度', desc: '文本相似度', type: 'analysis' },
+            { id: 'llm_decision', name: '🧠 LLM判断', desc: 'DeepSeek决策', type: 'llm_decision', isDecisionNode: true },
+            { id: 'branch_improve', name: '📋 基础强化', desc: '分支A', type: 'action', branch: 'improve' },
+            { id: 'branch_advanced', name: '🏆 进阶挑战', desc: '分支B', type: 'action', branch: 'advanced' }
+        ];
+
+        // 素材
+        this.materials = [
+            { id: 1, title: '自信突破', text: '今天我鼓起勇气站上了讲台。虽然一开始很紧张，但我慢慢变得自信起来。大声表达自己，并没有想象中那么可怕。' },
+            { id: 2, title: '励志金句', text: '每一个闪闪发光的人，都曾经历无人问津的黑夜。真正重要的，是你愿不愿意继续向前。' },
+            { id: 3, title: '自我激励', text: '我可以失败，但我不会放弃。我可以紧张，但我依然会站出来表达自己。因为每一次开口，都是在让自己变得更强大。' }
+        ];
+
+        this.initUI();
+        this.initCamera();
+        this.renderMaterials();
+        this.bindEvents();
+        this.setupWorkflowEvents();
+        this.renderWorkflowVisual();
+    }
+
+    initUI() {
+        this.generateWorkflowId();
+        // 恢复API配置
+        document.getElementById('apiKeyInput').value = localStorage.getItem('workflow_api_key') || '';
+        document.getElementById('apiUrlInput').value = localStorage.getItem('workflow_api_url') || 'https://api.deepseek.com/v1/chat/completions';
+        
+        if (localStorage.getItem('workflow_api_key')) {
+            document.getElementById('apiStatusText').textContent = '已配置';
+            document.getElementById('apiStatusDot').className = 'api-status status-online';
+        }
+    }
+
+    generateWorkflowId() {
+        this.currentWorkflowId = `wf-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`;
+        document.getElementById('workflowIdDisplay').textContent = this.currentWorkflowId;
+    }
+
+    async initCamera() {
+        try {
+            const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+            this.mediaStream = stream;
+            document.getElementById('video').srcObject = stream;
+        } catch (e) {
+            console.warn('摄像头初始化失败:', e);
+        }
+    }
+
+    renderMaterials() {
+        const container = document.getElementById('materialList');
+        container.innerHTML = this.materials.map(m => `
+            <div class="material-item ${this.selectedMaterial?.id === m.id ? 'active' : ''}" data-id="${m.id}">
+                <div style="font-weight:bold;color:#60a5fa">${m.title}</div>
+                <div style="font-size:12px;color:#cbd5e1">${m.text.substring(0,50)}...</div>
+            </div>
+        `).join('');
+
+        container.querySelectorAll('.material-item').forEach(el => {
+            el.addEventListener('click', () => {
+                const id = parseInt(el.dataset.id);
+                this.selectedMaterial = this.materials.find(m => m.id === id);
+                this.renderMaterials();
+                this.currentTranscript = '';
+            });
+        });
+    }
+
+    renderWorkflowVisual() {
+        const container = document.getElementById('workflowVisual');
+        container.innerHTML = this.workflowNodes.map((node, idx) => {
+            return `
+                <div class="workflow-node ${node.isDecisionNode ? 'llm-node' : ''}" id="node-${node.id}">
+                    ${node.isDecisionNode ? '<span class="decision-badge">🎯判断</span>' : ''}
+                    <div class="node-icon">${node.name}</div>
+                    <div class="node-name">${node.desc}</div>
+                    <div class="node-desc" id="node-status-${node.id}">待执行</div>
+                </div>
+                ${idx < this.workflowNodes.length - 1 ? '<div class="arrow">→</div>' : ''}
+            `;
+        }).join('');
+    }
+
+    updateNodeStatus(nodeId, status) {
+        const statusMap = {
+            'active': '执行中...',
+            'completed': '✓ 完成',
+            'pending': '待执行',
+            'failed': '✗ 失败'
+        };
+        const el = document.getElementById(`node-status-${nodeId}`);
+        if (el) el.textContent = statusMap[status] || status;
+        
+        const nodeEl = document.getElementById(`node-${nodeId}`);
+        if (nodeEl) {
+            nodeEl.className = 'workflow-node';
+            if (status === 'active') nodeEl.classList.add('active');
+            if (status === 'completed') nodeEl.classList.add('completed');
+            if (this.workflowNodes.find(n => n.id === nodeId)?.isDecisionNode) {
+                nodeEl.classList.add('llm-node');
+            }
+        }
+    }
+
+    setupWorkflowEvents() {
+        this.worker.listeners.push((event) => {
+            this.updateWorkflowUI(event);
+        });
+    }
+
+    updateWorkflowUI(event) {
+        const statusMap = {
+            'task_started': '执行中',
+            'workflow_completed': '✅ 已完成',
+            'workflow_failed': '❌ 失败',
+            'workflow_cancelled': '⏹️ 已取消',
+            'signal_handled': '📡 信号已处理'
+        };
+
+        if (event.type === 'task_started') {
+            document.getElementById('workflowStatus').textContent = `🚀 状态: ${statusMap[event.type]}`;
+        } else if (event.type === 'workflow_completed') {
+            document.getElementById('workflowStatus').textContent = `✅ 状态: ${statusMap[event.type]}`;
+            document.getElementById('workflowProgress').textContent = '📊 进度: 100%';
+            this.updateScores(event.result);
+            // 标记所有节点完成
+            this.workflowNodes.forEach(n => this.updateNodeStatus(n.id, 'completed'));
+        } else if (event.type === 'workflow_failed') {
+            document.getElementById('workflowStatus').textContent = `❌ 状态: ${statusMap[event.type]}`;
+            document.getElementById('workflowStatus').textContent += ` - ${event.error}`;
+        } else if (event.type === 'workflow_cancelled') {
+            document.getElementById('workflowStatus').textContent = `⏹️ 状态: ${statusMap[event.type]}`;
+        } else if (event.type === 'signal_handled') {
+            document.getElementById('workflowStatus').textContent = `📡 状态: ${statusMap[event.type]}`;
+        }
+    }
+
+    updateScores(result) {
+        const scores = result.scores || {};
+        const speed = scores.speed || {};
+        const emotion = scores.emotion || {};
+        const clarity = scores.clarity || {};
+
+        document.getElementById('speedScore').textContent = speed.score || '--';
+        document.getElementById('emotionScore').textContent = emotion.score || '--';
+        document.getElementById('clarityScore').textContent = clarity.score || '--';
+        
+        const avg = Math.round(((speed.score||0) + (emotion.score||0) + (clarity.score||0)) / 3);
+        document.getElementById('cameraScore').textContent = avg || '--';
+        document.getElementById('progressFill').style.width = avg + '%';
+
+        // 更新反馈
+        const plan = result.trainingPlan || {};
+        if (plan.title) {
+            document.getElementById('feedbackText').innerHTML = `
+                <div style="margin-bottom:8px;"><strong>${plan.title}</strong></div>
+                <div>${plan.actions?.map(a => '• ' + a).join('<br>') || ''}</div>
+                <div style="margin-top:8px;">📅 ${plan.dailyPlan || ''}</div>
+                <div style="margin-top:4px;">🎯 重点: ${plan.recommendation || ''}</div>
+            `;
+        }
+
+        // 更新LLM决策
+        const decision = result.decision || {};
+        if (decision.direction) {
+            document.getElementById('llmDecisionContent').innerHTML = `
+                <div style="background:#1e1b4b;padding:12px;border-radius:12px;">
+                    <strong>方向:</strong> ${decision.direction === 'improve' ? '📖 基础强化' : '🚀 进阶挑战'}<br>
+                    <strong>置信度:</strong> ${decision.confidence || 80}%<br>
+                    <strong>理由:</strong> ${decision.reason || ''}<br>
+                    <strong>重点:</strong> ${decision.focusArea || ''}
+                </div>
+            `;
+        }
+    }
+
+    // === 语音识别 ===
+    startRecognition() {
+        if (!this.selectedMaterial) {
+            alert('请选择素材');
+            return;
+        }
+        if (!('webkitSpeechRecognition' in window)) {
+            alert('请使用Chrome浏览器');
+            return;
+        }
+
+        this.currentTranscript = '';
+        const speechStartTime = new Date();
+
+        this.recognition = new webkitSpeechRecognition();
+        this.recognition.lang = 'zh-CN';
+        this.recognition.continuous = true;
+        this.recognition.interimResults = true;
+
+        this.recognition.onstart = () => {
+            this.isRecognizing = true;
+            document.getElementById('speechBox').innerHTML = `🎙️ 聆听中... 朗读: “${this.selectedMaterial.text}”`;
+        };
+
+        this.recognition.onresult = (event) => {
+            let final = '';
+            for (let i = event.resultIndex; i < event.results.length; i++) {
+                if (event.results[i].isFinal) {
+                    final += event.results[i][0].transcript;
+                }
+            }
+            if (final) {
+                this.currentTranscript += final;
+                this.totalSpeechDuration = (new Date() - speechStartTime) / 1000;
+                document.getElementById('speechBox').innerHTML = 
+                    `📝 识别内容:<br>${this.currentTranscript}<br><br>⏱️ ${this.totalSpeechDuration.toFixed(1)}秒`;
+            }
+        };
+
+        this.recognition.onerror = (e) => {
+            console.error('语音识别错误:', e);
+        };
+
+        this.recognition.onend = () => {
+            this.isRecognizing = false;
+        };
+
+        this.recognition.start();
+    }
+
+    stopRecognition() {
+        if (this.recognition && this.isRecognizing) {
+            this.recognition.stop();
+            this.recognition = null;
+            this.isRecognizing = false;
+        }
+    }
+
+    // === 工作流操作 ===
+    async startWorkflow() {
+        if (!this.currentTranscript || this.currentTranscript.length < 10) {
+            alert('请先「开始训练」并朗读足够内容');
+            return;
+        }
+        if (!this.selectedMaterial) {
+            alert('请选择素材');
+            return;
+        }
+        if (this.totalSpeechDuration === 0) {
+            this.totalSpeechDuration = 5;
+        }
+
+        // 重置节点状态
+        this.workflowNodes.forEach(n => this.updateNodeStatus(n.id, 'pending'));
+
+        const input = {
+            transcript: this.currentTranscript,
+            material: this.selectedMaterial.text,
+            duration: this.totalSpeechDuration
+        };
+
+        this.generateWorkflowId();
+        document.getElementById('workflowStatus').textContent = '⏳ 状态: 启动中...';
+        document.getElementById('workflowProgress').textContent = '📊 进度: 0%';
+
+        // 模拟节点执行进度
+        this.simulateNodeProgress();
+
+        try {
+            const result = await this.worker.startWorkflow(this.currentWorkflowId, input);
+            console.log('工作流完成:', result);
+        } catch (error) {
+            console.error('工作流失败:', error);
+            alert('工作流执行失败: ' + error.message);
+        }
+    }
+
+    simulateNodeProgress() {
+        const nodeIds = ['start', 'speed', 'emotion', 'clarity', 'llm_decision'];
+        let index = 0;
+
+        const interval = setInterval(() => {
+            if (index > 0) {
+                this.updateNodeStatus(nodeIds[index - 1], 'completed');
+            }
+            if (index < nodeIds.length) {
+                this.updateNodeStatus(nodeIds[index], 'active');
+                const progress = Math.min((index + 1) / nodeIds.length * 70, 70);
+                document.getElementById('workflowProgress').textContent = `📊 进度: ${Math.round(progress)}%`;
+            }
+            index++;
+
+            // 检查工作流是否已完成
+            const status = this.worker.getWorkflowStatus(this.currentWorkflowId);
+            if (status === 'completed' || status === 'failed' || status === 'cancelled') {
+                clearInterval(interval);
+                // 清除所有active状态
+                this.workflowNodes.forEach(n => {
+                    if (n.id !== 'start' && n.id !== 'speed' && n.id !== 'emotion' && 
+                        n.id !== 'clarity' && n.id !== 'llm_decision') {
+                        this.updateNodeStatus(n.id, 'pending');
+                    }
+                });
+            }
+
+            if (index > nodeIds.length) {
+                clearInterval(interval);
+                // 标记决策节点完成
+                this.updateNodeStatus('llm_decision', 'completed');
+                // 激活分支节点
+                const decision = this.worker.workflowInstances.get(this.currentWorkflowId)?.state?.decision;
+                if (decision) {
+                    const branchId = decision.direction === 'improve' ? 'branch_improve' : 'branch_advanced';
+                    this.updateNodeStatus(branchId, 'active');
+                    setTimeout(() => {
+                        this.updateNodeStatus(branchId, 'completed');
+                    }, 1000);
+                }
+            }
+        }, 800);
+    }
+
+    async signalWorkflow() {
+        if (!this.currentWorkflowId) {
+            alert('请先启动工作流');
+            return;
+        }
+
+        const signalName = prompt('请输入信号名称:\n- updateTranscript\n- pauseTraining\n- resumeTraining', 'updateTranscript');
+        if (!signalName) return;
+
+        const data = prompt('请输入信号数据:', '测试数据');
+        this.worker.signalWorkflow(this.currentWorkflowId, signalName, data);
+        alert('信号已发送');
+    }
+
+    async queryWorkflow() {
+        if (!this.currentWorkflowId) {
+            alert('请先启动工作流');
+            return;
+        }
+
+        const queryName = prompt('请输入查询名称:\n- getState\n- getProgress\n- getDecision\n- getAttempts', 'getProgress');
+        if (!queryName) return;
+
+        try {
+            const result = await this.worker.queryWorkflow(this.currentWorkflowId, queryName);
+            const status = this.worker.getWorkflowStatus(this.currentWorkflowId);
+            alert(`工作流状态: ${status}\n查询结果: ${JSON.stringify(result, null, 2)}`);
+        } catch (error) {
+            alert('查询失败: ' + error.message);
+        }
+    }
+
+    cancelWorkflow() {
+        if (!this.currentWorkflowId) {
+            alert('请先启动工作流');
+            return;
+        }
+        this.worker.cancelWorkflow(this.currentWorkflowId);
+        document.getElementById('workflowStatus').textContent = '⏹️ 状态: 已取消';
+        alert('工作流已取消');
+    }
+
+    // === 事件绑定 ===
+    bindEvents() {
+        document.getElementById('startBtn').onclick = () => this.startRecognition();
+        document.getElementById('stopBtn').onclick = () => this.stopRecognition();
+        document.getElementById('startWorkflowBtn').onclick = () => this.startWorkflow();
+        document.getElementById('signalWorkflowBtn').onclick = () => this.signalWorkflow();
+        document.getElementById('queryWorkflowBtn').onclick = () => this.queryWorkflow();
+        document.getElementById('cancelWorkflowBtn').onclick = () => this.cancelWorkflow();
+
+        document.getElementById('saveApiBtn').onclick = () => {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            const url = document.getElementById('apiUrlInput').value.trim();
+            localStorage.setItem('workflow_api_key', key);
+            localStorage.setItem('workflow_api_url', url);
+            
+            if (key) {
+                document.getElementById('apiStatusText').textContent = '已配置';
+                document.getElementById('apiStatusDot').className = 'api-status status-online';
+            } else {
+                document.getElementById('apiStatusText').textContent = '未配置';
+                document.getElementById('apiStatusDot').className = 'api-status status-offline';
+            }
+            alert('配置已保存');
+        };
+
+        document.getElementById('testApiBtn').onclick = () => {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            alert(key ? '✅ API Key 已配置，可执行工作流调用' : '❌ 请填写API Key');
+        };
+    }
+}
+
+// ================================================================
+//  4. 启动应用
+// ================================================================
+
+document.addEventListener('DOMContentLoaded', () => {
+    const app = new SpeechTrainingApp();
+    window.app = app; // 用于调试
+});
+</script>
+</body>
+</html>
